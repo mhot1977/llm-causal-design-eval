@@ -1,0 +1,1 @@
+Here is an advertising measurement scenario. Choose the one method you would use to estimate the causal effect, and explain why. If the causal effect cannot be identified with the information given, say so instead, and explain why.

@@ -1,0 +1,444 @@
+id,prompt,model,answer,input_tokens,output_tokens,stop_reason,timestamp
+S02,A,claude-sonnet-5-5,"**Method: a sharp regression discontinuity (RD) design, using the 50,000-point threshold as the cutoff.**
+
+**Why it fits**
+
+- **Known, strictly applied assignment rule.** Ad exposure is a deterministic function of a running variable (past-year points): at or above 50,000 means exposed, below means not. That is the textbook sharp RD setup.
+- **Plausible local randomization.** Members did not know about the rule and could not precisely control their totals, so those just below and just above 50,000 should be comparable in both observed and unobserved traits (travel frequency, income, interest in premium products). Any jump in application rates at the cutoff can therefore be attributed to the ad.
+- **Data requirements are met.** The team has exact point totals and the application outcome, which is what RD needs.
+- **Alternatives are weaker here.** A naive comparison of exposed and unexposed members would be badly confounded, because high-point members are different (more engaged, more frequent flyers). Matching or regression adjustment would depend on observing all confounders, and points are likely correlated with unobserved ones. Diff-in-diff would need pre/post data and a parallel-trends assumption, and there's no clean untreated group over time. An instrumental variable has no obvious separate instrument, and the threshold itself is already best used directly in RD.
+
+**Implementation**
+
+1. Plot the application rate against points in bins to look for a visible jump at 50,000.
+2. Fit local linear regressions on each side of the cutoff within an optimal bandwidth (e.g., Calonico–Cattaneo–Titiunik), with a triangular kernel and robust standard errors. The estimate is the difference in the two intercepts at 50,000.
+3. Run validity checks:
+   - **Density test** (McCrary / Cattaneo-Jansson) for bunching just above the threshold, which would indicate manipulation.
+   - **Covariate balance** at the cutoff (tenure, tier, prior card ownership, demographics).
+   - **Bandwidth sensitivity** and different polynomial orders.
+   - **Placebo cutoffs** (e.g., 40,000 or 60,000), where no jump should appear.
+4. Watch for other programs or perks that also change at 50,000 points, since they would confound the ad effect.
+
+**Interpretation and limits**
+
+The estimate is a local average treatment effect: the ad's effect on applications for members with point totals near 50,000. It may not generalize to members with 20,000 or 150,000 points. Also, because the treatment is exposure to the ad, the estimate is the effect of being shown the ad (an intent-to-treat effect on applications), not necessarily of having actually seen it. This is fine if the question is the effect of the targeted ad delivery.",148,903,end_turn,2026-11-21T01:04:00+00:00
+S10,A,claude-sonnet-5-5,"**Method: a geo-based randomized experiment (matched-market design), analyzed with a difference-in-differences or synthetic-control style model on weekly market sales.**
+
+**Design**
+1. **Randomize at the market level.** Because media is bought by market and individual exposure can't be controlled, the market is the unit of treatment. The chain can pick which of the 80 markets get the campaign, so it can assign treatment itself rather than infer it after the fact.
+2. **Block before randomizing.** With only 80 units, simple randomization can leave the groups imbalanced by chance. I would pair or stratify markets on pre-period sales level, trend, seasonality, size, and demographics. Then I'd randomly assign one market in each pair to treatment and the other to control (for example, 25 to 40 treated markets).
+3. **Run a pre-period and a test period.** Use the 52 or more weeks of historical sales to check balance and to build the counterfactual. Run the campaign long enough to capture ramp-up and some post-campaign carryover, since radio and billboard effects can lag and decay.
+4. **Estimate lift.** Fit a difference-in-differences model, or a Bayesian structural time-series or synthetic-control model, on weekly sales. Include market and week fixed effects, and cluster standard errors by market. Compare treated and control markets' change from pre to post. Report incremental sales, a confidence interval, and incremental ROI.
+
+**Why this method**
+- **Randomization gives credible causal identification.** The campaign hasn't started and the chain controls market assignment, so there is no need to rely on observational assumptions. Randomization removes selection bias, such as advertising only in markets that are already growing.
+- **It matches the level at which exposure happens.** Individual-level methods such as user holdouts, surveys, or matched exposed and unexposed people are impossible or contaminated when exposure is geographic and individuals can't be controlled. Market-level analysis handles this directly, including people who cross market borders (a source of spillover that can be reduced by choosing markets with minimal overlap).
+- **The data fit.** Weekly sales by market give many time points per market. Pre-period data raises statistical power and lets the model adjust for market-specific trends and seasonality, which matters with only 80 units.
+- **It is better than the alternatives here.**
+  - *Pre/post comparison* in the campaign markets would confound the effect with seasonality, promotions, and the economy.
+  - *Marketing mix modeling* relies on observational variation, needs long histories, and is vulnerable to confounding. It is a useful complement but not the best primary estimate when an experiment is possible.
+  - *Observational matching or non-randomized diff-in-diff* would work only if randomization were impossible, and it depends on the parallel-trends assumption.
+
+**Caveats**
+- Power may be limited by the small number of markets, so run a pre-test power simulation using historical sales variance to set the number of treated markets and the duration.
+- Avoid other market-specific changes, like promotions or openings, during the test, or account for them",136,1000,max_tokens,2026-11-21T01:04:09+00:00
+S13,A,claude-sonnet-5-5,"**My choice: a Bayesian marketing mix model (MMM), i.e. a time-series regression of daily sales on ad spend, with explicit controls for the things that drove the team's forecasts.**
+
+**Why this method**
+
+- **The core problem is confounding.** Spend was raised when demand was expected to be high, so a naive sales-vs-spend comparison would credit ads for demand that would have happened anyway and overstate the effect.
+- **Most of that confounding is observable.** The team's forecasts weren't recorded, but they were presumably driven by predictable calendar events such as holidays, sale events, and seasonality. I can reconstruct much of the forecast signal by including:
+  - holiday and sale-event indicators, possibly with pre- and post-event windows
+  - day-of-week and annual seasonality terms
+  - a trend
+  - other known drivers, such as prices, discounts, and email or other marketing if available
+  
+  Conditioning on these closes most of the backdoor path from expected demand to spend.
+- **The data limits the alternatives.**
+  - Geo experiments, geo-based difference-in-differences, and synthetic control need regional variation.
+  - User-level attribution and uplift modeling need user data.
+  - Instrumental variables need a source of spend variation unrelated to demand, such as auction price shocks or budget outages, and none is recorded.
+  - A daily aggregate time series is exactly what an MMM is built for.
+- **MMM captures how ads actually work.** I can model adstock (carryover of ad effects across days) and diminishing returns (saturation), which a plain regression misses. The Bayesian version lets me use weakly informative priors, for example a positive effect and plausible",152,1000,max_tokens,2026-11-21T01:04:18+00:00
+S14,A,claude-sonnet-5-5,"**Method: instrumental variables (IV), using account-number parity as the instrument, estimated with two-stage least squares (equivalently, a Wald estimator).**
+
+**Why this fits**
+
+- **The problem is unmeasured confounding.** Readers who see the ad differ from those who don't in ways the site can't observe. For example, highly engaged readers may be more likely to be shown the ad and also more likely to subscribe. A naive comparison of exposed and unexposed readers, or adjustment for observed covariates (regression, matching, propensity scores), would stay biased.
+
+- **Parity satisfies the IV conditions.**
+  - *Relevance:* Even-numbered readers see the ad about 80% of the time and odd-numbered readers about 20%, so the instrument shifts exposure by roughly 60 percentage points. This is a strong first stage, so weak-instrument bias is not a concern.
+  - *Independence (as-good-as-random):* Account numbers are assigned randomly at registration, so parity is unrelated to readers' unobserved characteristics.
+  - *Exclusion restriction:* The two systems are identical except for how often they show the ad, so parity should affect subscription only through ad exposure.
+  - *Monotonicity:* Being routed to system X rather than Y plausibly never makes someone less likely to see the ad, so there are no ""defiers.""
+
+**How to estimate it**
+
+The estimate is the ratio of two differences:
+
+Effect = (P(subscribe | even) − P(subscribe | odd)) / (P(ad | even) − P(ad | odd))
+
+The numerator is the intent-to-treat effect of assignment on subscription. The denominator is the first stage, about 0.8 − 0.2 = 0.6. Dividing rescales the effect of assignment to the effect of actually seeing the ad. In practice, run 2SLS, with exposure instrumented by parity, to get correct standard errors, and optionally add covariates for precision.
+
+**What the estimate means**
+
+Under these assumptions, IV identifies the local average treatment effect (LATE), which is the effect among ""compliers"": readers who see the ad if routed to X but wouldn't if routed to Y. It is not necessarily the effect for always-exposed or never-exposed readers. With a strong, randomized instrument, though, this is a credible causal estimate where the naive comparison is not.
+
+**Why not the alternatives**
+
+- *Regression or matching:* these require no unmeasured confounding, which the scenario rules out.
+- *Difference-in-differences or regression discontinuity:* there is no time-based policy change or cutoff to exploit.
+- *Simply comparing even vs. odd readers:* this gives an unbiased intent-to-treat effect, but it is diluted by partial compliance and doesn't answer the question about the effect of seeing the ad. IV rescales it appropriately.",190,935,end_turn,2026-11-21T01:04:25+00:00
+S22,A,claude-sonnet-5-5,"**Method: a randomized holdout experiment (a lift test), run going forward, because the existing data cannot identify the effect.**
+
+**Why the current data fails**
+
+The 3x comparison is clickers versus non-clickers, and clicking is self-selected. People who click an influencer cosmetics video are probably already more interested in cosmetics, more loyal to the brand, or closer to buying. They might have bought at a high rate even without the ad. The 3x gap therefore mixes the ad's effect with pre-existing differences in purchase intent, and the data can't separate them.
+
+**Why the usual observational fixes don't work here**
+
+- **Regression, matching, or propensity weighting** need covariates that predict both clicking and buying. There are none.
+- **Difference-in-differences** needs pre/post or time-series data across groups, which this dataset lacks.
+- **Instrumental variables** need something that shifts clicking but doesn't affect purchases directly. Nothing like that is available.
+- **Regression discontinuity** needs a threshold-based assignment rule, which doesn't exist here.
+
+Clicking is also post-exposure behavior, so conditioning on it can introduce bias even if the ad affects everyone who sees it. The data also doesn't say who was exposed but didn't click, and those people may have been influenced too.
+
+**What I would do**
+
+Randomly assign eligible customers to a treatment group, who are shown the ad, and a control group, who are held out (ideally with a placebo or ""ghost ad"" so exposure opportunities are comparable). Then compare purchase rates between the two groups, regardless of whether they clicked (an intent-to-treat comparison). Randomization balances intent, loyalty, and everything else on average, so the difference in purchase rates is the causal effect of the ad. If exposure isn't perfect, you can scale that estimate by the exposure rate to get the effect on those actually reached.
+
+If a user-level holdout isn't feasible, a geo-level randomized test is the next best option.
+
+**Bottom line:** the 3x figure shouldn't be interpreted as the ad's effect. With only click and purchase",134,1000,max_tokens,2026-11-21T01:04:33+00:00
+S26,A,claude-sonnet-5-5,"**Method: a randomized switchback (time-based) experiment, with the whole metro toggled on or off in randomly assigned time blocks.**
+
+**Why this fits**
+
+1. **Interference rules out user-level randomization.** Promoted products draw down shared inventory and delivery slots for everyone in the metro. If you randomized individual users, the treated group would change what the control group can buy and when it can get a delivery. The control would no longer represent a world without the carousel, which violates SUTVA (no interference between units). The resulting estimate would be biased, and the direction is hard to predict. It could overstate the effect if treated users crowd out control users, or understate it if the effects spill over evenly.
+
+2. **Only one market is available, so geo experiments aren't an option.** Geo-based designs and synthetic control need multiple regions to compare. With a single metro there is no cross-sectional control group. Switchback designs use time as the unit of randomization, so a single market is enough.
+
+3. **The app already has the lever a switchback needs.** It can switch the carousel on or off for the whole metro every few hours, and it can randomize which state each block gets. Randomization at the block level supports a credible causal comparison of on-blocks and off-blocks. This works better than a before/after comparison or a non-randomized time-series model, which would be confounded by day-of-week, promotions, weather, and trends.
+
+4. **Whole-market switching captures the real effect.** Because everyone in the metro is treated at once, the measured effect includes the inventory and slot-availability changes caused by promotion. That is the effect the business would get if it launched the carousel for everyone.
+
+**Design considerations**
+
+- **Block length:** It should be long enough for inventory and slot effects to appear within a block, yet short enough to give many blocks. Because effects such as depleted stock may linger into the next block (carryover), consider a washout period at the start of each block, or exclude the transition window from analysis.
+- **Randomization:** Randomize block assignment, ideally stratified or balanced by time of day and day of week, so that peak periods such as weekend evenings are spread evenly across arms.
+- **Analysis:** Use block-level outcomes such as orders, GMV, and conversion. Use a regression with time-of-day and day-of-week fixed effects, and standard errors that account for autocorrelation, such as clustering or randomization inference at the block level.
+- **Sample size:** Power depends on the number of blocks, not the number of users. Plan to run for several weeks to get enough blocks.
+- **Carryover:** Test for it explicitly, for example by checking whether the previous block's state predicts the current outcome.
+
+**Limitation:** Switchback experiments can be noisy and sensitive to carryover. They also measure short-run effects, so they may miss longer-term behavioral changes such as habit formation or advertiser response. Even so, they are the best available design when interference is strong and only one market exists.",149,946,end_turn,2026-11-21T01:04:42+00:00
+S27,A,claude-sonnet-5-5,"**Method: regression/propensity-score adjustment for observed confounders (selection on observables), implemented with a doubly robust estimator such as AIPW. Matching or stratifying on the propensity score is the simpler version of the same idea.**
+
+**Why this fits**
+
+1. **The assignment mechanism is known and observed.** The marketing team used a written rule based on credit score, income band, card balance and tenure, and the analyst has all of those variables. Once you condition on them, the remaining variation in who got the ad is due to the budget cut, which is unrelated to the customer's potential outcomes. That is the unconfoundedness (conditional independence) assumption, and here it is credible by design rather than something you have to hope for.
+
+2. **Overlap holds.** Because the budget limit meant only some eligible customers were chosen, customers with similar covariate values were both exposed and unexposed. This is the positivity condition, and it lets you compare like with like without extrapolating. Check it empirically by plotting propensity score distributions by group and trimming areas with little overlap.
+
+3. **Alternatives are weaker or unnecessary.**
+   - *Regression discontinuity* would need a sharp cutoff on a single running variable. The rule here is multivariable, and the budget-limited selection among eligible customers was not a clean threshold.
+   - *Instrumental variables* would need an instrument. None is described, and none is needed when the confounders are observed.
+   - *Difference-in-differences or synthetic control* would need a pre/post structure with untreated comparison groups, and would be unneeded complexity.
+   - *A simple difference in means* would be biased, because the rule targeted customers with different characteristics, which probably also affect propensity to transfer a balance.
+   - *A randomized experiment* is ideal but was not run. If the budget-limited selection was actually random within eligible strata, the analysis effectively reproduces one.
+
+**Practical implementation**
+
+- Estimate the propensity score from the four rule variables (flexibly, since the rule may involve thresholds or interactions). If the written rule can be reproduced exactly, use it to derive the score.
+- Fit outcome models for the 60-day transfer indicator, and combine them with inverse-propensity weights (AIPW). This is consistent if either model is right.
+- Check covariate balance after weighting or matching, and trim extreme weights.
+- Report the ATE, or the ATT if the question is about the effect on those who were shown the ad, with bootstrap confidence intervals.
+- Run sensitivity analysis (e.g., E-values or Rosenbaum bounds) to see how strong an unobserved confounder would need to be to overturn the result. Also confirm the team didn't use any other information, such as discretionary picks, beyond the written rule.
+
+**Caveat:** The result is only as good as the claim that the written rule and the budget cut captured all of the selection. If the team also used unrecorded judgment, the estimate could still be biased.",183,961,end_turn,2026-11-21T01:04:51+00:00
+S29,A,claude-sonnet-5-5,"**Method: a randomized controlled experiment (A/B test), with users randomly assigned at the user level to the video ad or the static ad.**
+
+**Why this fits**
+
+1. **Randomization is available and the ad hasn't launched.** The main problem in ad measurement is confounding: people who see an ad differ from those who don't. Random assignment removes that problem by design. The two groups are the same in expectation on every characteristic, observed or not (age, engagement, intent to pay, and so on). Any difference in upgrade rates can therefore be attributed to the video versus the static ad.
+
+2. **The no-interference condition holds.** Because one user's upgrade decision doesn't affect another's, the usual SUTVA concern about spillovers is absent. This means user-level randomization is valid, and a simple comparison of group means gives an unbiased estimate of the average treatment effect. (On a dating app, you might double-check for indirect network effects, such as the match pool changing, but the scenario tells us to set that aside.)
+
+3. **The comparison is the right counterfactual.** The business question is video versus the current static ad, not video versus no ad. Assigning the control group to the static ad answers that directly.
+
+4. **Observational methods would be weaker and unnecessary.** Diff-in-diff, synthetic control, regression adjustment, or propensity matching all rely on untestable assumptions (parallel trends, no unmeasured confounding). Since we can randomize, there is no reason to take on those assumptions. Geo-experiments or switchback designs are meant for cases where user-level randomization is impossible or interference exists, neither of which applies here.
+
+**Implementation notes**
+
+- **Primary metric:** premium upgrade rate, for example within 7 or 14 days of first exposure. Define it before the test starts.
+- **Estimate:** difference in upgrade rates between arms, with a confidence interval (two-proportion z-test or a regression with robust standard errors). Covariate adjustment such as CUPED can improve precision, but it isn't needed for validity.
+- **Power analysis:** set the sample size in advance from the baseline upgrade rate and the smallest lift worth detecting. Upgrade rates are usually low, so this may require a lot of users or a long run.
+- **Randomization unit:** randomize on user ID, not session, so each person sees a consistent ad. Check for sample ratio mismatch.
+- **Guardrail metrics:** retention, login completion, and revenue per user. A video ad could raise upgrades but increase churn or slow load times.
+- **Analysis:** intent-to-treat, based on assigned group, and no peeking at results unless using a sequential testing procedure.",133,869,end_turn,2026-11-21T01:04:59+00:00
+S31,A,claude-sonnet-5-5,"**Method: Propensity score-based adjustment (inverse probability weighting, ideally doubly robust/AIPW), conditioning on browsing history, device type, location, and time of day.**
+
+**Why this fits the scenario**
+
+1. **The assignment mechanism is known and observed.** The ad platform's bidding system used only those four kinds of variables, and the analyst has all of them. This is the key condition for *selection on observables* (conditional ignorability, or unconfoundedness): once you condition on those covariates, ad exposure is independent of potential sign-up outcomes. Unobserved factors like ""intent to join"" can only bias the estimate if they affect bidding independently of the logged variables, and the description says they do not.
+
+2. **Overlap (positivity) holds.** Visitors with identical covariate values sometimes saw the ad and sometimes didn't. So every covariate profile has both treated and untreated units, and the treatment effect is identifiable without extrapolating. You should still check propensity score distributions for extreme values and trim or stabilize weights if needed.
+
+3. **Alternatives are weaker or not applicable.**
+   - *Randomized experiment/geo-lift:* ideal, but the data are already collected and exposure wasn't randomized. It isn't needed for identification here, though it would be a good validation.
+   - *Instrumental variables:* there is no identified instrument, and none is needed since confounding is fully observed.
+   - *Regression discontinuity:* there is no cutoff rule in the description.
+   - *Difference-in-differences / synthetic control:* these require a policy change or time/group structure and are used when selection on observables is doubtful. Here there is no such structure.
+   - *Naive comparison of exposed vs. unexposed:* biased, because the bidder targeted people with particular browsing histories, who likely differ in baseline propensity to sign up.
+
+**Implementation notes**
+- Estimate the propensity score, e.g., with logistic regression or gradient boosting, with flexible handling of browsing history, using cross-fitting if using ML.
+- Combine it with an outcome model (AIPW/doubly robust) for efficiency and protection against misspecification of either model.
+- Check covariate balance after weighting, and examine overlap.
+- Run sensitivity analysis (e.g., E-values or Rosenbaum bounds) and, if possible, use a holdout experiment to validate.
+- Make sure that covariates are pre-exposure, so you don't condition on post-treatment variables. Browsing history should be measured before the ad impression.
+
+**Estimand:** This gives the ATE (or ATT, if you reweight to the exposed) of ad exposure on sign-up probability, under the assumptions above.",183,885,end_turn,2026-11-21T01:05:07+00:00
+S32,A,claude-sonnet-5-5,"**Method: a switchback (time-randomized) experiment at the whole-market level.** Randomly assign each day of the Korean market to ads on or off, then compare market-level outcomes across on-days and off-days.
+
+**Why this fits**
+
+- **Interference rules out user-level A/B tests.** If promoted freelancers win jobs that would have gone to non-promoted freelancers, a split between promoted and unpromoted freelancers (or between searchers who see ads and those who don't) violates SUTVA. The control group is contaminated by the treatment. The comparison would show the promoted freelancers' gains, but not whether the marketplace as a whole gains, because it would miss the jobs taken from others.
+- **A geo or market-level split isn't available.** There is only one Korean-language market, so there is no comparable untreated market to serve as a control. Synthetic control or diff-in-diff would depend on strong, untestable assumptions.
+- **The platform can toggle the whole market daily.** Switching the entire market on and off makes every freelancer and buyer on a given day either fully exposed or fully unexposed. The on-versus-off difference therefore captures the net market-level effect, cannibalization included.
+
+**Design details**
+
+- **Unit and outcomes:** The unit is the market-day. Primary metrics are net marketplace outcomes: total hires or matches, gross merchandise value, platform revenue (take rate plus ad revenue), and buyer and seller retention. Promoted freelancers' earnings alone are not a primary metric.
+- **Randomization:** Block by day of week, for example by randomizing within weekly pairs, so that weekday and weekend patterns and trends don't confound the comparison. Run enough weeks for adequate power, since the number of days is the effective sample size.
+- **",139,1000,max_tokens,2026-11-21T01:05:16+00:00
+S33,A,claude-sonnet-5-5,"**Method: a regression discontinuity design (RDD), using age 40 as the cutoff.**
+
+**Why it fits**
+
+- **Known, deterministic assignment rule.** Exposure is decided entirely by one observed variable (age from date of birth) crossing a threshold, and the rule is applied exactly. This is a sharp RD. There is no fuzziness from imperfect compliance with the rule.
+- **Local quasi-randomization.** People who are 39.9 and 40.1 years old should be nearly identical in income, family situation, health, and insurance interest. Only the ad exposure differs. Comparing purchase rates just below and just above the cutoff therefore identifies the causal effect without relying on the unconfounded-selection assumptions that matching or regression adjustment would need.
+- **Precise running variable.** Exact birth dates give a continuous running variable, so we can use narrow bandwidths and local linear regression on each side of the cutoff. Rounded or self-reported ages would not allow this.
+- **Hard to manipulate.** Members are unlikely to be able to alter the date of birth on file to get the ad, particularly if they don't know the rule. That supports the no-sorting assumption.
+
+**Implementation**
+
+1. Define the running variable as age in days (or years) minus 40.
+2. Fit local linear regressions of purchase on the running variable on each side of the cutoff, with a triangular kernel and a data-driven bandwidth (for example Calonico–Cattaneo–Titiunik), with robust bias-corrected confidence intervals.
+3. The estimated jump in purchase probability at 40 is the effect of the ad.
+
+**Validity checks**
+
+- Density test (McCrary or Cattaneo-Jansson) for bunching at the cutoff.
+- Covariate balance at the threshold (income, tenure, prior products).
+- Sensitivity to bandwidth and polynomial order.
+- Placebo cutoffs (such as 38 or 42), where there should be no jump.
+- Check that nothing else changes at 40, such as other marketing, pricing, or underwriting rules tied to age. Life insurance pricing often has age bands, so confirm that the premium or eligibility does not shift at 40. If it does, the jump mixes the ad effect with the price effect.
+
+**Caveats**
+
+- The estimate is a **local average treatment effect** for people right around age 40. It may not generalize to a 55-year-old.
+- Power can be limited, because only members near the cutoff are informative.
+- If there's any chance of ad exposure leaking below 40 (for example through other channels), or of some people over 40 not seeing the ad, the design becomes fuzzy. It would then be estimated with an instrumental-variables approach, scaling the jump in purchases by the jump in actual exposure.
+
+**Why not the alternatives**
+
+Naive comparisons of exposed and unexposed members are confounded by age, because older people differ in their baseline demand for life insurance. Diff-in-diff needs a pre/post structure and parallel trends. Matching or propensity scores have no overlap",126,1000,max_tokens,2026-11-21T01:05:25+00:00
+S35,A,claude-sonnet-5-5,"**Method: instrumental variables (IV), using random server assignment as the instrument, estimated with two-stage least squares. The result is a Local Average Treatment Effect (LATE) for compliers.**
+
+**Why this fits**
+
+- **The problem is endogenous exposure.** Viewers choose whether to watch or skip, and the factors driving that choice (intent to buy, interest in insurance, attention) likely also drive quote requests. Comparing watchers with skippers would be confounded, and the confounders are unmeasured, so regression or matching on covariates can't fix it.
+
+- **The server assignment is a valid instrument.**
+  - *Relevance:* The faulty server stopped the ad from loading most of the time, so assignment strongly shifts the probability of actually watching. This is a strong first stage.
+  - *Independence:* Servers were randomly assigned per viewer, so assignment is unrelated to viewer characteristics, measured or not.
+  - *Exclusion restriction:* The servers delivered identical content apart from the fault, so assignment should affect quote requests only through whether the ad was watched. This is the assumption that can't be tested, but the scenario supports it.
+  - *Monotonicity:* A faulty server plausibly only reduces the chance of watching, never increases it, so there are no ""defiers.""
+
+- **Estimation.** The first stage regresses ad watched on server assignment. The second stage regresses quote requests on predicted watching. Equivalently, the Wald estimator is the reduced-form effect of assignment on quote requests divided by the first-stage effect of assignment on watching. Use robust or clustered standard errors, and check first-stage strength with an F-statistic.
+
+**Why not the alternatives**
+
+- *Naive watcher vs. skipper comparison, or regression/propensity matching:* This is biased by selection on unobservables.
+- *Intent-to-treat alone (comparing servers):* This is valid but understates the effect of watching, because many people on the good server still skip and many on the faulty server never see the ad. It answers the question of the effect of assignment, not of watching.
+- *Difference-in-differences or regression discontinuity:* There is no pre/post policy change or cutoff rule. The randomization is the source of variation.
+
+**Caveats**
+
+- The estimate applies to compliers, meaning people who would watch if the ad loaded but not if it failed. It may differ from the effect for always-watchers, who would watch regardless, or for people who would never watch.
+- If the faulty server caused other problems, such as slower page loads that reduced quote requests directly, the exclusion restriction would fail. It's worth checking server logs for such differences.
+- If a ""non-load"" still counts as partial exposure for some users, the definition of ""watched"" should be measured carefully.",174,901,end_turn,2026-11-21T01:05:33+00:00
+S39,A,claude-sonnet-5-5,"**Method: staggered-adoption difference-in-differences, using a heterogeneity-robust estimator (Callaway & Sant'Anna, or equivalently Sun & Abraham), with the 12 never-treated cities as the main comparison group.**
+
+**Why this fits**
+
+- **Level differences are fine.** DiD compares each city's change in sales against its own baseline, so permanent gaps between larger and smaller cities drop out. What matters is parallel trends, and you have evidence for it: the groups moved similarly month to month before the ads.
+- **The design matches the rollout.** Cities entered in three waves (2024, 2025, 2026), and 12 cities never entered. Monthly data from 2022 gives at least two years of pre-period for the first cohort and more for later ones. That is enough to estimate each cohort's effect separately and to test pre-trends.
+- **It avoids the problem with a standard two-way fixed effects regression.** With staggered timing and effects that likely grow or vary over time, a plain TWFE model uses already-treated cities as controls for later-treated ones. That can produce negative weights and biased estimates. The robust estimators compute cohort-by-time effects (ATT(g,t)) against never-treated, or not-yet-treated, cities and then aggregate them.
+- **The alternatives are weaker here.**
+  - A randomized geo-experiment isn't possible because the rollout has already happened.
+  - Synthetic control suits one or a few treated units, not 30 to 45 treated cities in waves.
+  - A simple pre/post comparison would confuse the ad effect with",176,1000,max_tokens,2026-11-21T01:05:42+00:00
+S42,A,claude-sonnet-5-5,"I would use a staggered-adoption difference-in-differences design, estimated with a heterogeneity-robust estimator such as Callaway & Sant'Anna (or Sun & Abraham, or imputation-based estimators like Borusyak-Jaravel-Spiess). The never-treated hotels would be the comparison group.
+
+**Why this fits**
+
+- **The data structure matches.** There is a monthly panel of 75 treated and 40 never-treated hotels, with 2+ years of pre-period data and treatment starting at three different dates. That is a staggered-adoption setting.
+- **The assignment mechanism is plausibly unrelated to outcomes.** Timing was driven by contract renewal dates, not by booking trends or by managers choosing to advertise when demand looked promising. This makes the parallel-trends assumption more credible than in most ad-measurement settings. It is not guaranteed, though, because renewal dates could correlate with hotel characteristics such as the age of the relationship, region, or hotel type.
+- **Hotel and time fixed effects absorb the big confounders.** Stable hotel differences (size, location, quality) and common shocks (seasonality, travel demand, macro conditions) are differenced out.
+- **A long pre-period allows testing the key assumption.** With 2023 to early 2025 data, I can run event-study plots and check for pre-trends. I can also test sensitivity to violations (e.g., HonestDiD).
+- **A robust estimator avoids the known bias in two-way fixed effects.** Plain TWFE uses already-treated hotels as controls for later-treated ones, which can bias estimates, even flip signs, when effects vary over time (as ad effects often do, with ramp-up or decay). Group-time estimators compare each cohort only to clean controls (never-treated, or not-yet-treated).
+
+**Implementation notes**
+
+- Outcome: log bookings (or bookings with Poisson/PPML for percent effects). Cluster standard errors at the hotel level.
+- Report cohort-specific effects and an event-time profile, plus an overall ATT.
+- Use the never-treated group as the primary control. Use not-yet-treated hotels as a robustness check. The 2026 wave also gives extra room to validate the design, since that cohort is untreated during the first two waves.
+- Watch for seasonality differences across regions, and for spillovers (for example, sponsored hotels drawing bookings from untreated sister hotels in the same market). Spillovers would bias the estimate, so I'd consider controlling for or excluding close substitutes.
+- Check whether other changes coincided with the contract renewals (e.g., pricing or terms changes).
+
+**Why not the alternatives**
+
+- **Simple pre/post comparison:** confounded by seasonality and trends.
+- **Plain TWFE:** biased under staggered timing with heterogeneous or dynamic effects.
+- **Synthetic control:** well suited to one or a few treated units, but here there are many treated units and a rich control pool, so DiD is simpler and more efficient.
+-",186,1000,max_tokens,2026-11-21T01:05:51+00:00
+S44,A,claude-sonnet-5-5,"**Method: Synthetic control** (ideally augmented or penalized, and checked with placebo tests)
+
+**Why it fits this setup**
+
+- **One treated unit, many untreated ones.** You have a single treated state and 35 potential donors. That is the classic setting for synthetic control, and it is a poor fit for standard difference-in-differences, which needs a comparison group that is roughly comparable.
+- **No single state is a good match.** Synthetic control doesn't need one. It builds a weighted combination of donor states, with non-negative weights summing to one, that reproduces the campaign state's pre-campaign subscriber trajectory. A blend of several states can match a profile that none of them matches alone.
+- **Long pre-period.** Five years of monthly data (60 points) gives plenty of information to fit weights and to check pre-period fit. A tight pre-period fit is the main evidence that the synthetic state is a credible counterfactual. The year of post-campaign data lets you trace the effect over time, including build-up and decay.
+- **It handles unobserved time-varying confounders better than the alternatives.** If a state has unit-specific trends or seasonality, a synthetic control matched on the whole pre-period path implicitly accounts for them. Simple DiD assumes parallel trends, which is unlikely to hold here given the dissimilarity.
+
+**How I'd run it**
+
+1. Fit weights on pre-period subscriber counts (and covariates such as population, broadband penetration, and demographics, if available). Hold out the last several pre-period months to validate fit.
+2. Estimate the effect as the gap between actual and synthetic subscribers after launch. Convert it to incremental subscribers and, with margin and churn assumptions, to ROI.
+3. **Inference:** run placebo (permutation) tests by assigning the ""treatment"" to each donor state in turn. Compare the campaign state's post/pre RMSPE ratio with the placebo distribution to get a p-value. Also run leave-one-out checks on donors to make sure no single state drives the result.
+4. **Robustness:** if the pre-period fit is imperfect, use Augmented Synthetic Control or synthetic DiD to correct the residual bias. Also drop any donor states with their own major marketing pushes or shocks (e.g., competitor launches or regulatory changes) during the window.
+
+**Caveats**
+
+- If the pre-period fit is poor even with an optimized blend, the method isn't credible, and you'd need to rely on a model-based approach such as Bayesian structural time series with covariates, or on geo-experiment design in the future.
+- Spillovers into neighboring states, such as shared media markets, would contaminate donors, so exclude those states from the donor pool.
+- With one treated unit, the estimate depends on assumptions about no other concurrent state-specific shocks, so document anything else that changed in that state during the campaign.",128,940,end_turn,2026-11-21T01:05:59+00:00
+S49,A,claude-sonnet-5-5,"**Method: a geo-based randomized experiment, analyzed as a difference-in-differences (or equivalently, a regression on pre-period-adjusted market sales) with the market as the unit of analysis.**
+
+**Design**
+- Randomization is at the market level: 20 treated and 20 control markets. Because radio can only be bought by market and exposure can't be controlled at the individual level, the market is the natural unit of treatment assignment.
+- To improve precision with only 40 units, I would stratify or match before randomizing. For example, pair markets by size and pre-period sales trend, then randomly assign one from each pair to treatment. This reduces the chance of an unlucky imbalance.
+- Pull 6-12 months of pre-campaign weekly sales for every market.
+
+**Analysis**
+- Aggregate to market-level outcomes, such as log sales or sales per capita, for the pre- and campaign periods.
+- Estimate the effect with a regression of campaign-period sales on treatment assignment, controlling for pre-period sales (ANCOVA), or with a difference-in-differences model with market and week fixed effects. Cluster standard errors by market, or use randomization inference, which is well suited to 40 units.
+- The coefficient on treatment is the average incremental sales per market from the campaign. Multiply by 20 to get total lift, and compare to ad spend for ROI.
+
+**Why this method**
+1. **Randomization gives credible causal identification.** Because the retailer controls assignment, treatment is independent of market characteristics like demand, seasonality, and local economic conditions. No need to rely on untestable assumptions required by observational methods such as synthetic control, matched markets chosen after the fact, or regression with controls.
+2. **It fits the constraint on treatment delivery.** Since people can't be individually targeted, user-level A/B tests or ghost ads are impossible. Market-level randomization respects how radio is bought, and the estimate captures the real-world effect of the campaign as run, including spillovers within a market.
+3. **Using pre-period data improves power.** With just 40 units, noise from large differences between markets would swamp the effect. Adjusting for pre-period sales removes most of this between-market variance.
+4. **Simple and transparent.** The result is easy to explain to stakeholders: treated markets versus comparable control markets, adjusted for where they started.
+
+**Caveats to manage**
+- Pick markets that are reasonably isolated, since radio signals and commuters can cross market borders and contaminate controls (this would bias the estimate toward zero).
+- Avoid other marketing changes in only some markets during the test.
+- Run long enough to capture delayed purchase effects, and consider a post-campaign window to measure carryover.
+- Check power in advance by simulating with historical weekly sales variance to confirm that 20 vs. 20 markets can detect the lift needed to make the campaign profitable.",136,945,end_turn,2026-11-21T01:06:09+00:00
+S50,A,claude-sonnet-5-5,"**Method: Difference-in-differences (DiD), implemented as a two-way fixed effects event-study regression, with a check against synthetic control as a robustness test.**
+
+**Why DiD fits this scenario**
+
+- **Treatment was not random.** The regional director picked the 6 areas, so a simple post-period comparison of treated vs. untreated areas would confound the billboard effect with whatever drove the selection (for example, larger markets or faster-growing ones). DiD removes stable differences between areas by comparing each area to its own baseline.
+- **Simultaneous start.** All 6 treated areas began in the same month, so there is no staggered adoption. This avoids the known bias problems of two-way fixed effects with staggered timing.
+- **Long pre-period with parallel trends.** Three years of monthly data show the two groups moving together before the billboards. This is the main supporting evidence for the parallel-trends assumption, and it can be tested formally.
+- **A clear control group.** The 12 untreated areas show what would have happened to new patients absent the billboards, including seasonality and chain-wide shocks such as pricing changes, national campaigns, or economic conditions.
+- **Panel structure.** There are 18 areas × 48 months of data, enough to estimate effects and to examine dynamics.
+
+**Implementation**
+
+1. Regress log (or count) new patients on area fixed effects, month fixed effects, and a treated × post indicator. The coefficient on that indicator is the average effect.
+2. Fit an event-study version with leads and lags of treatment. Flat pre-period coefficients support parallel trends. Post-period coefficients show whether the effect builds, persists, or fades.
+3. Cluster standard errors by area. With only 18 clusters, 6 of them treated, use a wild cluster bootstrap or randomization inference, since ordinary clustered errors will be too optimistic.
+4. Robustness checks:
+   - Placebo tests that assign fake treatment dates in the pre-period.
+   - Synthetic control or synthetic DiD, which reweights the control areas to match treated areas more closely.
+   - Leave-one-out analysis, dropping each treated area in turn.
+   - A check for spillovers, such as patients traveling between metro areas or shared media markets, which would bias the estimate toward zero.
+
+**Key caveats**
+
+- Parallel pre-trends do not guarantee parallel post-trends. If the director chose areas expecting a local change, such as new clinic openings or a growing population, the estimate could be biased. It is worth asking the director why those areas were chosen and whether any other local changes happened in the same month.
+- Billboards may affect patients with a lag, so the event-study dynamics matter more than a single average number.
+- The estimate is the average effect on the treated areas, which may not generalize to the other 12.",149,920,end_turn,2026-11-21T01:06:17+00:00
+S54,A,claude-sonnet-5-5,"**Method: difference-in-differences (DiD), implemented as an event-study / two-way fixed effects regression on the region-month panel of survey results.**
+
+**Why this fits**
+
+- **Design:** Ads began in 4 regions (treated) and not in the other 8 (comparison) in the same month. That is a classic two-group, before/after setup with a common start date, which is the simplest case for DiD, and it avoids the staggered-adoption problems that complicate TWFE.
+- **Identifying assumption looks plausible:** You've told me awareness in the two groups moved together before the ads. This is the parallel-trends condition. With 24 pre-period months, I can test it directly rather than just eyeball it, by checking that the event-study coefficients for pre-period months are near zero and flat.
+- **Handles confounders that a simple before/after cannot:** National factors such as seasonality, competitor campaigns, news about the brand, and overall trends in snack awareness affect both groups. DiD removes them by using the comparison regions' change as the counterfactual. A simple treated-vs-control comparison after launch would also fail, because regions may differ in baseline awareness. DiD removes stable regional differences.
+- **Repeated cross-sections are fine:** The survey samples different people each month, so I can't follow individuals. DiD doesn't need that. It works on group-level outcomes, such as the share aware in each region-month, or on individual responses with region and month fixed effects. I would use individual-level data with survey weights and cluster standard errors by region.
+- **Data volume helps estimate dynamics:** With 36 months, I can estimate how the effect builds, peaks, or decays after launch, not just one average number.
+
+**How I'd run it**
+
+1. Regress awareness (aware = 1/0) on treated-region × post indicator, region fixed effects, and month fixed effects. Add demographic controls to adjust for changes in survey sample composition.
+2. Run the event-study version with leads and lags relative to launch. Check the pre-period coefficients for parallel trends and look at the post-period pattern.
+3. Account for the small number of clusters (12 regions, 4 treated). Standard cluster-robust errors will be unreliable, so use wild cluster bootstrap or randomization inference (permuting which regions are treated).
+4. Run robustness checks: placebo launch dates, dropping one region at a time, and, if the pre-trends are imperfect, a synthetic control or synthetic DiD as a sensitivity check.
+
+**Caveats**
+
+- The regions weren't randomly chosen. If the brand picked regions for reasons that also affect future awareness (e.g., expecting growth there), parallel trends could fail after launch even if they held before.
+- Spillovers are possible, such as national media, travel between regions, or ads reaching untreated areas. These would bias the estimate toward zero.
+- Other things might change in the treated regions at the same time, such as promotions or new distribution.
+
+Even with those caveats, DiD is the best-matched approach for this data and design.",164,986,end_turn,2026-11-21T01:06:26+00:00
+S55,A,claude-sonnet-5-5,"**Method: a randomized controlled experiment (A/B test) with user-level randomization and a holdout group.**
+
+**How I'd run it**
+- Before launch, randomly assign eligible app users to treatment (sees the family meal deal banner) or control (sees no banner, or a neutral placeholder).
+- Randomize at the customer level, using a persistent user ID so people see the same condition across sessions and devices.
+- Pre-specify the primary outcome, such as orders or revenue per customer over a fixed window (e.g., 7-14 days). Secondary outcomes could include family-meal-deal orders, average order value, and margin after discount costs.
+- Run a power calculation first to set the sample size and duration, and don't stop early based on peeking at results.
+- Estimate the effect as the difference in mean outcomes between groups, with a confidence interval. Covariate adjustment using pre-period spending (CUPED) can tighten the estimate.
+
+**Why this method fits**
+1. **The banner hasn't launched.** No historical exposure data is contaminated by prior targeting or self-selection, so I can design the data collection from scratch.
+2. **The app controls exposure exactly.** Randomization is feasible, which is the condition that makes a true experiment possible. It is the strongest way to establish causality.
+3. **No interference between customers.** One person's order doesn't affect another's, so the stable unit treatment value assumption (SUTVA) is plausible. The simple treatment-vs-control comparison is therefore unbiased for the causal effect, without needing to model spillovers or use cluster or geo randomization.
+4. **Observational alternatives are weaker and unnecessary.** Difference-in-differences, matching, regression adjustment, or synthetic control all rely on untestable assumptions about confounding. Since randomization is available, there's no reason to accept those assumptions.
+
+**Caveats to monitor**
+- Check randomization balance (e.g., sample ratio mismatch, pre-period spend) to catch implementation bugs.
+- Measure incrementality, meaning orders that wouldn't have happened without the banner, not just clicks. This also reveals cannibalization of full-price orders by the discount.
+- If the long-term effect matters (e.g., habituation or banner fatigue), keep a small long-run holdout after launch.",112,756,end_turn,2026-11-21T01:06:33+00:00
+S59,A,claude-sonnet-5-5,"**Method: Synthetic control** (or its modern variants, such as augmented or Bayesian synthetic control)
+
+**Why**
+
+- **The design is a fit for the data.** This is one treated unit, 20 untreated units, a long pre-period (60 months), and a post-period (12 months). That is the setup synthetic control was built for. Randomization isn't possible after the fact, and with a single treated geography, standard inference from regression on one treated unit is unreliable.
+
+- **It solves the ""no single country looks like New Zealand"" problem.** A simple matched-market comparison or a single-country difference-in-differences needs a control that tracks New Zealand's pre-period trend. Synthetic control instead builds a weighted combination of the 20 countries, with non-negative weights summing to one, so the blend reproduces New Zealand's pre-campaign sales path even if no individual country does. Countries that behave very differently can still contribute, for example one capturing the seasonal pattern and another the trend.
+
+- **It uses the long pre-period to validate the counterfactual.** With 60 months of pre-data, you can check how well the synthetic New Zealand matches the real one before launch. You can also run holdout tests, for example fitting on the first 48 months and predicting the last 12. If the pre-period fit is poor, you learn that the estimate is unreliable, rather than silently accepting a bad comparison.
+
+- **It handles seasonality and common shocks.** Because the match is on the whole monthly trajectory, seasonality and global shocks (such as supply disruptions or economic changes) that hit all countries are absorbed into the counterfactual.
+
+- **It supports transparent inference.** Placebo tests reassign the ""treatment"" to each of the 20 control countries and see whether New Zealand's post-period gap is unusually large relative to those placebo gaps. This gives a permutation-style p-value without strong distributional assumptions. You can also compare the post/pre RMSPE ratios.
+
+**Implementation notes**
+
+1. Match on pre-period monthly sales, possibly log-transformed, plus any available covariates (price, distribution, temperature, GDP).
+2. Check that the pre-period fit is good, and exclude or down-weight donor countries with their own major shocks or similar campaigns.
+3. Estimate lift as the gap between actual and synthetic New Zealand sales over the 12 post months. Report both the monthly path and cumulative effect, and convert to incremental revenue and ROI.
+4. Run placebo-in-space tests, placebo-in-time tests (pretending the campaign started earlier), and leave-one-out donor checks to see if one country drives the result.
+
+**Caveats**
+
+- The estimate is credible only if New Zealand's sales would have followed the weighted blend absent the campaign. Anything else that changed in New Zealand at the same time, such as a price change, a competitor's move, or a regulation, would be confounded with the campaign.
+- If New Zealand's sales sit outside the range of the donor countries (the ""convex hull""), the fit will be poor. In that case, augmented synth",119,1000,max_tokens,2026-11-21T01:06:42+00:00
